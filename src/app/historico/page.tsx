@@ -1,105 +1,142 @@
 'use client';
 
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect } from 'react';
 import { useTickets } from '@/context/TicketContext';
-import { type Ticket } from '@/context/TicketContext';
+import { type Ticket as TicketType } from '@/context/TicketContext';
 import { motion } from 'framer-motion';
-import { Trash2, Edit, Check, X } from 'lucide-react';
-import { toast } from 'react-hot-toast';
+import { Pencil, Trash2, Check, X, Star } from 'lucide-react';
 
 export default function HistoryPage() {
-  const { tickets, deleteTicket, updateTicket } = useTickets();
+  const { tickets, deleteTicket, updateTicket, toggleFollowTicket } = useTickets();
+  const [editingTimestamp, setEditingTimestamp] = useState<string | null>(null);
+  const [newTicketId, setNewTicketId] = useState('');
   const [isMounted, setIsMounted] = useState(false);
-  useEffect(() => {
-    setIsMounted(true);
-  }, []);
-  const [editingTicket, setEditingTicket] = useState<{ uniqueId: string; newId: string } | null>(null);
+  
+  useEffect(() => { setIsMounted(true) }, []);
 
-  const sortedTickets = useMemo(() => {
-    if (!tickets) return [];
-    const grouped = tickets.reduce((acc, ticket) => {
-      const dateKey = new Date(ticket.timestamp).toLocaleDateString('pt-BR', { day: '2-digit', month: 'long', year: 'numeric' });
-      if (!acc[dateKey]) { acc[dateKey] = []; }
-      acc[dateKey].push(ticket);
+  const groupedTickets = tickets.reduce((acc: { [key: string]: TicketType[] }, ticket) => {
+    if (!ticket || !ticket.timestamp) {
       return acc;
-    }, {} as Record<string, Ticket[]>);
-    return Object.entries(grouped).sort(([dateA], [dateB]) => {
-      const dateObjA = tickets.find(t => new Date(t.timestamp).toLocaleDateString('pt-BR', { day: '2-digit', month: 'long', year: 'numeric' }) === dateA)?.timestamp;
-      const dateObjB = tickets.find(t => new Date(t.timestamp).toLocaleDateString('pt-BR', { day: '2-digit', month: 'long', year: 'numeric' }) === dateB)?.timestamp;
-      return new Date(dateObjB!).getTime() - new Date(dateObjA!).getTime();
-    });
-  }, [tickets]);
-
-  const handleStartEdit = (ticket: Ticket) => { setEditingTicket({ uniqueId: ticket.uniqueId, newId: ticket.id }); };
-  const handleCancelEdit = () => { setEditingTicket(null); };
-  const handleSaveEdit = () => {
-    if (editingTicket && editingTicket.newId.trim()) {
-      updateTicket(editingTicket.uniqueId, editingTicket.newId.trim());
-      setEditingTicket(null);
-    } else {
-      toast.error("O número do ticket não pode ficar vazio.");
     }
+    const date = ticket.timestamp.split('T')[0];
+    if (!acc[date]) {
+      acc[date] = [];
+    }
+    acc[date].push(ticket);
+    return acc;
+  }, {});
+
+  const sortedDates = Object.keys(groupedTickets).sort((a, b) => b.localeCompare(a));
+
+  const handleEditClick = (ticket: TicketType) => {
+    setEditingTimestamp(ticket.timestamp);
+    setNewTicketId(ticket.id);
   };
 
-  const containerVariants = { hidden: { opacity: 0 }, visible: { opacity: 1, transition: { staggerChildren: 0.1 } } };
-  const itemVariants = { hidden: { y: 20, opacity: 0 }, visible: { y: 0, opacity: 1 } };
-  
-  if (!isMounted) { return <div className="text-center p-8 text-zinc-400">Carregando histórico...</div>; }
+  const handleUpdate = () => {
+    if (!editingTimestamp || !newTicketId.trim()) return;
+    updateTicket(editingTimestamp, newTicketId.trim());
+    setEditingTimestamp(null);
+    setNewTicketId('');
+  };
+
+  const handleCancel = () => {
+    setEditingTimestamp(null);
+    setNewTicketId('');
+  };
+
+  const formatDate = (dateString: string) => {
+    const date = new Date(dateString);
+    return date.toLocaleDateString('pt-BR', {
+      weekday: 'long',
+      year: 'numeric',
+      month: 'long',
+      day: 'numeric',
+      timeZone: 'UTC',
+    });
+  };
+
+  if (!isMounted) { 
+    return <p className="text-white text-center mt-8">Carregando histórico...</p>; 
+  }
 
   return (
-    <div className="container mx-auto p-4 sm:p-6 md:p-8 max-w-4xl">
-      <header className="mb-8">
-        <h1 className="text-3xl font-bold text-zinc-100">Histórico de Tickets</h1>
-        <p className="text-zinc-400 mt-1">Visualize, edite ou remova os tickets registrados.</p>
-      </header>
-      
-      {tickets.length === 0 ? (
-        <div className="text-center p-8 bg-zinc-800 rounded-lg"><p className="text-zinc-400">Nenhum ticket registrado ainda.</p></div>
+    <section>
+      <h1 className="text-3xl font-bold mb-8 text-white">Histórico de Tickets</h1>
+
+      {sortedDates.length === 0 ? (
+        <p className="text-zinc-400">Nenhum ticket registrado ainda.</p>
       ) : (
-        <motion.div className="space-y-8" variants={containerVariants} initial="hidden" animate="visible">
-          {sortedTickets.map(([date, dateTickets]) => (
-            <motion.section key={date} variants={itemVariants} className="bg-zinc-800 p-6 rounded-lg shadow-lg">
-              <h2 className="text-xl font-semibold text-blue-400 mb-4 border-b border-zinc-700 pb-2">{date}</h2>
-              <ul className="space-y-3">
-                {dateTickets.sort((a,b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime()).map((ticket) => (
-                  <motion.li key={ticket.uniqueId} variants={itemVariants} className="flex items-center justify-between bg-zinc-900 p-3 rounded-md">
-                    {editingTicket?.uniqueId === ticket.uniqueId ? (
-                      <input
-                        type="text"
-                        // ✨ MUDANÇA 1: Protegendo a leitura do valor
-                        value={editingTicket?.newId || ''}
-                        // ✨ MUDANÇA 2: Usando o updater do `setState` para mais segurança
-                        onChange={(e) => {
-                          setEditingTicket(prev => 
-                            prev ? { ...prev, newId: e.target.value } : null
-                          );
-                        }}
-                        className="bg-zinc-700 border border-zinc-600 rounded-md px-2 py-1 text-zinc-100 focus:ring-2 focus:ring-blue-500 focus:outline-none"
-                        autoFocus
-                      />
+        <div className="space-y-8">
+          {sortedDates.map((date) => (
+            <motion.div
+              key={date}
+              initial={{ opacity: 0, y: 20 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.5 }}
+              className="bg-zinc-800 p-4 sm:p-6 rounded-xl shadow-lg"
+            >
+              <h2 className="text-xl font-semibold mb-3 border-b border-zinc-700 pb-2 text-zinc-100">
+                {formatDate(date)} - <span className="text-blue-400">{groupedTickets[date].length} tickets</span>
+              </h2>
+              <ul className="space-y-2">
+                {groupedTickets[date].map((ticket, index) => (
+                  <motion.li
+                    key={ticket.uniqueId}
+                    initial={{ opacity: 0, x: -10 }}
+                    animate={{ opacity: 1, x: 0 }}
+                    transition={{ duration: 0.3, delay: index * 0.05 }}
+                    className="flex justify-between items-center p-2 rounded-lg transition-colors hover:bg-zinc-700"
+                  >
+                    {editingTimestamp === ticket.timestamp ? (
+                      <div className="flex w-full gap-2 items-center">
+                        <input 
+                          type="text"
+                          value={newTicketId}
+                          onChange={(e) => setNewTicketId(e.target.value)}
+                          className="flex-grow p-2 bg-zinc-900 border border-zinc-600 rounded-md text-white focus:ring-blue-500 focus:border-blue-500"
+                          autoFocus
+                          onKeyDown={(e) => e.key === 'Enter' && handleUpdate()}
+                        />
+                        <button onClick={handleUpdate} className="p-2 text-green-400 hover:bg-zinc-600 rounded-full"><Check size={20} /></button>
+                        <button onClick={handleCancel} className="p-2 text-red-400 hover:bg-zinc-600 rounded-full"><X size={20} /></button>
+                      </div>
                     ) : (
-                      <span className="text-zinc-300 font-mono">{ticket.id}</span>
+                      <>
+                        <div className="flex flex-col">
+                          <span className="font-medium text-zinc-100">Ticket: {ticket.id}</span>
+                          <span className="text-sm text-zinc-400">
+                            {new Date(ticket.timestamp).toLocaleTimeString('pt-BR')}
+                          </span>
+                        </div>
+                        <div className="flex items-center gap-2">
+                          <button 
+                            onClick={() => toggleFollowTicket(ticket.uniqueId)} 
+                            className={`p-2 rounded-full transition-colors ${
+                              ticket.isFollowed 
+                                ? 'text-yellow-400 hover:bg-zinc-700' 
+                                : 'text-zinc-500 hover:text-yellow-400 hover:bg-zinc-700'
+                            }`}
+                            title={ticket.isFollowed ? 'Remover de Acompanhamentos' : 'Adicionar aos Acompanhamentos'}
+                          >
+                            <Star size={18} fill={ticket.isFollowed ? 'currentColor' : 'none'} />
+                          </button>
+                          <button onClick={() => handleEditClick(ticket)} className="p-2 text-zinc-400 hover:text-blue-400 hover:bg-zinc-700 rounded-full transition-colors">
+                            <Pencil size={18} />
+                          </button>
+                          <button onClick={() => deleteTicket(ticket.timestamp)} className="p-2 text-zinc-400 hover:text-red-400 hover:bg-zinc-700 rounded-full transition-colors">
+                            <Trash2 size={18} />
+                          </button>
+                        </div>
+                      </>
                     )}
-                    <div className="flex items-center space-x-3">
-                      {editingTicket?.uniqueId === ticket.uniqueId ? (
-                        <>
-                          <button onClick={handleSaveEdit} className="text-green-500 hover:text-green-400 transition-colors"><Check size={20} /></button>
-                          <button onClick={handleCancelEdit} className="text-red-500 hover:text-red-400 transition-colors"><X size={20} /></button>
-                        </>
-                      ) : (
-                        <>
-                          <button onClick={() => handleStartEdit(ticket)} className="text-zinc-400 hover:text-yellow-500 transition-colors"><Edit size={20} /></button>
-                          <button onClick={() => deleteTicket(ticket.uniqueId)} className="text-zinc-400 hover:text-red-500 transition-colors"><Trash2 size={20} /></button>
-                        </>
-                      )}
-                    </div>
                   </motion.li>
                 ))}
               </ul>
-            </motion.section>
+            </motion.div>
           ))}
-        </motion.div>
+        </div>
       )}
-    </div>
+    </section>
   );
 }

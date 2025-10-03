@@ -1,94 +1,112 @@
-'use client';
+"use client";
 
-import { createContext, useContext, ReactNode } from 'react';
-import { useLocalStorage } from '@/lib/hooks/useLocalStorage';
-import { toast } from 'react-hot-toast';
+import { createContext, useContext, ReactNode } from "react";
+import { useLocalStorage } from "@/lib/hooks/useLocalStorage";
 
-// 1. Definir o tipo (interface) do nosso ticket
 export interface Ticket {
   id: string;
   timestamp: string;
   uniqueId: string;
+  isFollowed?: boolean;
 }
 
-// 2. Definir os tipos para as props do contexto
 interface TicketContextType {
   tickets: Ticket[];
+  addTicket: (id: string, date: Date) => boolean;
   dailyGoal: number;
-  addTicket: (id: string, date: string) => void;
-  deleteTicket: (uniqueId: string) => void;
-  updateTicket: (uniqueId: string, newId: string) => void;
   setDailyGoal: (goal: number) => void;
+  deleteTicket: (timestamp: string) => void;
+  updateTicket: (timestamp: string, newId: string) => void;
+  toggleFollowTicket: (uniqueId: string) => void;
 }
 
-// 3. Criar o Contexto
 const TicketContext = createContext<TicketContextType | undefined>(undefined);
 
-// 4. Criar o Provider (Componente que vai envolver a aplicação)
 export function TicketProvider({ children }: { children: ReactNode }) {
-  const [tickets, setTickets] = useLocalStorage<Ticket[]>('tickets', []);
-  const [dailyGoal, setDailyGoal] = useLocalStorage<number>('dailyGoal', 10);
+  const [tickets, setTickets] = useLocalStorage<Ticket[]>("tickets", []);
+  const [dailyGoal, setDailyGoal] = useLocalStorage<number>("dailyGoal", 50);
 
-  const addTicket = (id: string, date: string) => {
-    const ticketDate = new Date(date).toDateString();
-    const isDuplicate = tickets.some(ticket => 
-        ticket.id === id && new Date(ticket.timestamp).toDateString() === ticketDate
-    );
+  const addTicket = (id: string, date: Date): boolean => {
+    let isDuplicate = false;
 
-    if (isDuplicate) {
-      toast.error(`Ticket "${id}" já foi adicionado hoje.`);
-      return;
-    }
+    setTickets((prevTickets) => {
+      isDuplicate = prevTickets.some(
+        (ticket) =>
+          ticket.id === id &&
+          new Date(ticket.timestamp).toDateString() === date.toDateString()
+      );
 
-    const newTicket: Ticket = {
-      id,
-      timestamp: new Date(date).toISOString(),
-      uniqueId: crypto.randomUUID(),
-    };
+      if (isDuplicate) {
+        return prevTickets;
+      }
 
-    setTickets((prevTickets: Ticket[]) => [...prevTickets, newTicket]); // ✨ CORREÇÃO AQUI
-    toast.success('Ticket adicionado!');
+      const now = new Date();
+      const newTimestamp = new Date(
+        date.getFullYear(),
+        date.getMonth(),
+        date.getDate(),
+        now.getHours(),
+        now.getMinutes(),
+        now.getSeconds()
+      );
+
+      const newTicket: Ticket = {
+        id,
+        timestamp: newTimestamp.toISOString(),
+        uniqueId: crypto.randomUUID(),
+        isFollowed: false,
+      };
+
+      return [...prevTickets, newTicket].sort(
+        (a, b) =>
+          new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime()
+      );
+    });
+
+    return !isDuplicate;
   };
 
-  const deleteTicket = (uniqueId: string) => {
-    // ✨ CORREÇÃO AQUI: adicionamos os tipos para prevTickets e ticket
-    setTickets((prevTickets: Ticket[]) => 
-      prevTickets.filter((ticket: Ticket) => ticket.uniqueId !== uniqueId)
-    );
-    toast.success('Ticket removido.');
+  const deleteTicket = (timestamp: string) => {
+    setTickets(tickets.filter((ticket) => ticket.timestamp !== timestamp));
   };
 
-  const updateTicket = (uniqueId: string, newId: string) => {
-    // ✨ CORREÇÃO AQUI: adicionamos os tipos para prevTickets e ticket
-    setTickets((prevTickets: Ticket[]) => 
-      prevTickets.map((ticket: Ticket) => 
-        ticket.uniqueId === uniqueId ? { ...ticket, id: newId } : ticket
+  const updateTicket = (timestamp: string, newId: string) => {
+    setTickets(
+      tickets.map((ticket) =>
+        ticket.timestamp === timestamp ? { ...ticket, id: newId } : ticket
       )
     );
-    toast.success('Ticket atualizado!');
+  };
+
+  const toggleFollowTicket = (uniqueId: string) => {
+    setTickets(
+      tickets.map((ticket) =>
+        ticket.uniqueId === uniqueId
+          ? { ...ticket, isFollowed: !ticket.isFollowed }
+          : ticket
+      )
+    );
   };
 
   const value = {
     tickets,
-    dailyGoal,
     addTicket,
+    dailyGoal,
+    setDailyGoal,
     deleteTicket,
     updateTicket,
-    setDailyGoal,
+    toggleFollowTicket,
   };
 
   return (
-    <TicketContext.Provider value={value}>
-      {children}
-    </TicketContext.Provider>
+    <TicketContext.Provider value={value}>{children}</TicketContext.Provider>
   );
 }
 
-// 5. Criar um hook customizado para facilitar o uso do contexto
 export function useTickets() {
   const context = useContext(TicketContext);
   if (context === undefined) {
-    throw new Error('useTickets must be used within a TicketProvider');
+    throw new Error("useTickets deve ser usado dentro de um TicketProvider");
   }
   return context;
 }
