@@ -7,6 +7,7 @@ import { motion } from "framer-motion";
 import { Star, X, Calendar, Ticket as TicketIcon } from "lucide-react";
 
 const formatDateForInput = (date: Date) => {
+  if (!date) return "";
   const year = date.getFullYear();
   const month = (date.getMonth() + 1).toString().padStart(2, "0");
   const day = date.getDate().toString().padStart(2, "0");
@@ -44,7 +45,10 @@ export default function HomePage() {
       const wasAdded = addTicket(ticketId.trim(), selectedDate);
 
       if (wasAdded) {
+        toast.success("Ticket salvo com sucesso!");
         setTicketId("");
+      } else {
+        toast.error("Este ticket já foi adicionado nesta data.");
       }
     } finally {
       setIsSubmitting(false);
@@ -69,16 +73,6 @@ export default function HomePage() {
   return (
     <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
       <main className="lg:col-span-2 space-y-8">
-        <Toaster
-          position="top-center"
-          toastOptions={{
-            style: {
-              background: "#27272a",
-              color: "#e4e4e7",
-              border: "1px solid #3f3f46",
-            },
-          }}
-        />
         <header>
           <div className="flex flex-wrap justify-between items-baseline gap-4">
             <h1 className="text-3xl font-bold text-zinc-100">Dashboard</h1>

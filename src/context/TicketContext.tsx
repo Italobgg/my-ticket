@@ -1,7 +1,8 @@
-"use client";
+'use client';
 
-import { createContext, useContext, ReactNode } from "react";
-import { useLocalStorage } from "@/lib/hooks/useLocalStorage";
+import { createContext, useContext, ReactNode } from 'react';
+import { useLocalStorage } from '@/lib/hooks/useLocalStorage';
+import { toast } from 'react-hot-toast';
 
 export interface Ticket {
   id: string;
@@ -23,13 +24,13 @@ interface TicketContextType {
 const TicketContext = createContext<TicketContextType | undefined>(undefined);
 
 export function TicketProvider({ children }: { children: ReactNode }) {
-  const [tickets, setTickets] = useLocalStorage<Ticket[]>("tickets", []);
-  const [dailyGoal, setDailyGoal] = useLocalStorage<number>("dailyGoal", 50);
+  const [tickets, setTickets] = useLocalStorage<Ticket[]>('tickets', []);
+  const [dailyGoal, setDailyGoal] = useLocalStorage<number>('dailyGoal', 50);
 
   const addTicket = (id: string, date: Date): boolean => {
     let isDuplicate = false;
-
-    setTickets((prevTickets) => {
+    
+    setTickets(prevTickets => {
       isDuplicate = prevTickets.some(
         (ticket) =>
           ticket.id === id &&
@@ -37,19 +38,19 @@ export function TicketProvider({ children }: { children: ReactNode }) {
       );
 
       if (isDuplicate) {
-        return prevTickets;
+        return prevTickets; // Retorna o estado antigo se for duplicado
       }
 
       const now = new Date();
       const newTimestamp = new Date(
-        date.getFullYear(),
-        date.getMonth(),
-        date.getDate(),
-        now.getHours(),
-        now.getMinutes(),
-        now.getSeconds()
+          date.getFullYear(),
+          date.getMonth(),
+          date.getDate(),
+          now.getHours(),
+          now.getMinutes(),
+          now.getSeconds()
       );
-
+      
       const newTicket: Ticket = {
         id,
         timestamp: newTimestamp.toISOString(),
@@ -57,30 +58,29 @@ export function TicketProvider({ children }: { children: ReactNode }) {
         isFollowed: false,
       };
 
-      return [...prevTickets, newTicket].sort(
-        (a, b) =>
-          new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime()
-      );
+      return [...prevTickets, newTicket].sort((a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime());
     });
 
     return !isDuplicate;
   };
 
   const deleteTicket = (timestamp: string) => {
-    setTickets(tickets.filter((ticket) => ticket.timestamp !== timestamp));
+    setTickets(tickets.filter(ticket => ticket.timestamp !== timestamp));
+    toast.success('Ticket removido!');
   };
 
   const updateTicket = (timestamp: string, newId: string) => {
     setTickets(
-      tickets.map((ticket) =>
+      tickets.map(ticket => 
         ticket.timestamp === timestamp ? { ...ticket, id: newId } : ticket
       )
     );
+    toast.success('Ticket atualizado!');
   };
 
   const toggleFollowTicket = (uniqueId: string) => {
     setTickets(
-      tickets.map((ticket) =>
+      tickets.map(ticket =>
         ticket.uniqueId === uniqueId
           ? { ...ticket, isFollowed: !ticket.isFollowed }
           : ticket
@@ -88,25 +88,27 @@ export function TicketProvider({ children }: { children: ReactNode }) {
     );
   };
 
-  const value = {
-    tickets,
-    addTicket,
-    dailyGoal,
-    setDailyGoal,
-    deleteTicket,
-    updateTicket,
+  const value = { 
+    tickets, 
+    addTicket, 
+    dailyGoal, 
+    setDailyGoal, 
+    deleteTicket, 
+    updateTicket, 
     toggleFollowTicket,
   };
 
   return (
-    <TicketContext.Provider value={value}>{children}</TicketContext.Provider>
+    <TicketContext.Provider value={value}>
+      {children}
+    </TicketContext.Provider>
   );
 }
 
 export function useTickets() {
   const context = useContext(TicketContext);
   if (context === undefined) {
-    throw new Error("useTickets deve ser usado dentro de um TicketProvider");
+    throw new Error('useTickets deve ser usado dentro de um TicketProvider');
   }
   return context;
 }
